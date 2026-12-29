@@ -50,16 +50,34 @@ jobs:
       - name: Build frontend
         run: pnpm run build
 
-      - name: Download memscan.so backend binary
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
+      - name: Build memscan.so backend binary from source
         run: |
-          BACKEND_VERSION=$(grep '^BACKEND_VERSION=' backend/entrypoint.sh | cut -d'"' -f2 | tr -d '\r')
+          MEMSCAN_REPO=$(grep '^MEMSCAN_REPO=' backend/entrypoint.sh | sed -E 's/.*:-([^}]+).*/\1/' | tr -d '\r')
+          MEMSCAN_REF=$(grep '^MEMSCAN_REF=' backend/entrypoint.sh | sed -E 's/.*:-([^}]+).*/\1/' | tr -d '\r')
           BACKEND_SHARED=$(grep '^BACKEND_SHARED=' backend/entrypoint.sh | cut -d'"' -f2 | tr -d '\r')
-          RELEASE_URL="https://github.com/kayon/memscan/releases/download/${BACKEND_VERSION}/${BACKEND_SHARED}"
-          echo "Downloading ${RELEASE_URL}..."
-          mkdir -p bin
-          curl -fSL -o "bin/${BACKEND_SHARED}" "${RELEASE_URL}"
-          chmod +x "bin/${BACKEND_SHARED}"
-          ls -lh "bin/${BACKEND_SHARED}"
+          ARCHIVE_URL="https://github.com/${MEMSCAN_REPO}/archive/${MEMSCAN_REF}.tar.gz"
+          echo "Fetching memscan sources (${MEMSCAN_REPO} @ ${MEMSCAN_REF})..."
+          SRC_DIR="$(mktemp -d)"
+          OUT_DIR="${GITHUB_WORKSPACE}/bin"
+          mkdir -p "${OUT_DIR}"
+          curl -fsSL "${ARCHIVE_URL}" | tar -xz --strip-components=1 -C "${SRC_DIR}"
+          echo "Building ${BACKEND_SHARED}..."
+          (
+            cd "${SRC_DIR}/cmd/backend"
+            GOTOOLCHAIN=auto CGO_ENABLED=1 GOARCH=amd64 \
+              go build -trimpath -ldflags="-s -w" \
+              -o "${OUT_DIR}/${BACKEND_SHARED}" \
+              -buildmode=c-shared
+          )
+          rm -f "${OUT_DIR}/${BACKEND_SHARED%.so}.h"
+          chmod +x "${OUT_DIR}/${BACKEND_SHARED}"
+          rm -rf "${SRC_DIR}"
+          ls -lh "${OUT_DIR}/${BACKEND_SHARED}"
 
       - name: Package Reroll.zip
         run: |
