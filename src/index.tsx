@@ -97,23 +97,28 @@ function Content() {
       return
     }
     globalState.loading = true
-    const results = await Backend.FirstScan(
-      globalState.game.appid,
-      globalState.scanValue,
-      globalState.scanType,
-      settings.ScanOption
-    )
-    globalState.loading = false
-    $globalState.setResults(results)
-    PlaySound(ActionSoundEffects.FirstScan)
-    Logger.debug(
-      'FirstScan',
-      `AppID:${globalState.game.appid}`,
-      globalState.scanValue,
-      ValueTypeMap.get(globalState.scanType),
-      'Results:',
-      results
-    )
+    try {
+      const results = await Backend.FirstScan(
+        globalState.game.appid,
+        globalState.scanValue,
+        globalState.scanType,
+        settings.ScanOption
+      )
+      $globalState.setResults(results)
+      PlaySound(ActionSoundEffects.FirstScan)
+      Logger.debug(
+        'FirstScan',
+        `AppID:${globalState.game.appid}`,
+        globalState.scanValue,
+        ValueTypeMap.get(globalState.scanType),
+        'Results:',
+        results
+      )
+    } catch (error) {
+      Logger.error('FirstScan', error)
+    } finally {
+      globalState.loading = false
+    }
   }
 
   const handleNextScan = async () => {
@@ -121,22 +126,32 @@ function Content() {
       return
     }
     globalState.loading = true
-    const results = await Backend.NextScan(globalState.scanValue)
-    globalState.loading = false
-    $globalState.setResults(results)
-    PlaySound(ActionSoundEffects.NextScan)
-    Logger.debug('NextScan', globalState.scanValue, 'Results:', results)
+    try {
+      const results = await Backend.NextScan(globalState.scanValue)
+      $globalState.setResults(results)
+      PlaySound(ActionSoundEffects.NextScan)
+      Logger.debug('NextScan', globalState.scanValue, 'Results:', results)
+    } catch (error) {
+      Logger.error('NextScan', error)
+    } finally {
+      globalState.loading = false
+    }
   }
 
   const handleUndoScan = async () => {
     globalState.loading = true
-    const results = await Backend.UndoScan()
-    globalState.loading = false
-    if (results !== null) {
-      $globalState.setResults(results)
+    try {
+      const results = await Backend.UndoScan()
+      if (results !== null) {
+        $globalState.setResults(results)
+      }
+      PlaySound(ActionSoundEffects.NextScan)
+      Logger.debug('UndoScan', 'Results:', results)
+    } catch (error) {
+      Logger.error('UndoScan', error)
+    } finally {
+      globalState.loading = false
     }
-    PlaySound(ActionSoundEffects.NextScan)
-    Logger.debug('UndoScan', 'Results:', results)
   }
 
   const handleResetScan = async () => {
@@ -144,18 +159,26 @@ function Content() {
   }
 
   const handleChangeValues = async (value: string, ...indexes: number[]) => {
-    const results = await Backend.ChangeValues(value, indexes)
-    $globalState.setResults(results)
-    PlaySound(ActionSoundEffects.ChangeValues)
-    Logger.debug('ChangeValues', 'Results:', results)
+    try {
+      const results = await Backend.ChangeValues(value, indexes)
+      $globalState.setResults(results)
+      PlaySound(ActionSoundEffects.ChangeValues)
+      Logger.debug('ChangeValues', 'Results:', results)
+    } catch (error) {
+      Logger.error('ChangeValues', error)
+    }
   }
 
   const handleRefreshValues = async () => {
     if (globalState.loading) {
       return
     }
-    const results = await Backend.RefreshValues()
-    $globalState.updateResultsValues(results?.List ?? [])
+    try {
+      const results = await Backend.RefreshValues()
+      $globalState.updateResultsValues(results?.List ?? [])
+    } catch (error) {
+      Logger.error('RefreshValues', error)
+    }
   }
 
   const renderMainPanel = () => {
