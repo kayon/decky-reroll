@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and attach Reroll.zip to (e.g. v0.3.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Determine target tag
+        id: target
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.tag }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend
+        run: pnpm run build
+
+      - name: Download memscan.so backend binary
+        run: |
+          BACKEND_VERSION=$(grep '^BACKEND_VERSION=' backend/entrypoint.sh | cut -d'"' -f2 | tr -d '\r')
+          BACKEND_SHARED=$(grep '^BACKEND_SHARED=' backend/entrypoint.sh | cut -d'"' -f2 | tr -d '\r')
+          RELEASE_URL="https://github.com/kayon/memscan/releases/download/${BACKEND_VERSION}/${BACKEND_SHARED}"
+          echo "Downloading ${RELEASE_URL}..."
+          mkdir -p bin
+          curl -fSL -o "bin/${BACKEND_SHARED}" "${RELEASE_URL}"
+          chmod +x "bin/${BACKEND_SHARED}"
+          ls -lh "bin/${BACKEND_SHARED}"
+
+      - name: Package Reroll.zip
+        run: |
+          mkdir -p out/Reroll
+          cp -r dist out/Reroll/
+          cp -r bin out/Reroll/
+          cp main.py memscan.py plugin.json package.json LICENSE README.md out/Reroll/
+          cd out
+          zip -r Reroll.zip Reroll
+          unzip -l Reroll.zip
+
+      - name: Upload Reroll.zip to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.target.outputs.tag }}
+          files: out/Reroll.zip
+          make_latest: true
